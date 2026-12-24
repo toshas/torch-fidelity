@@ -4,7 +4,6 @@
 #   Distributed under MIT License: https://github.com/openai/CLIP/blob/main/LICENSE
 import sys
 import time
-import warnings
 from collections import OrderedDict
 from contextlib import redirect_stdout
 from typing import Tuple, Union
@@ -13,11 +12,11 @@ import torch
 import torch.nn.functional as F
 import torchvision
 from torch import nn
-from torch.hub import load_state_dict_from_url
 
 from torch_fidelity.feature_extractor_base import FeatureExtractorBase
 from torch_fidelity.helpers import vassert, vprint, text_to_dtype, get_kwarg
 from torch_fidelity.interpolate_compat_tensorflow import interpolate_bilinear_2d_like_tensorflow1x
+from torch_fidelity.utils_torch import torch_jit_load, torch_jit_load_from_url
 
 MODEL_BASE_URL = "https://openaipublic.azureedge.net/clip/models"
 MODEL_METADATA = {
@@ -464,15 +463,10 @@ class FeatureExtractorCLIP(FeatureExtractorBase):
 
         model_jit = None
         if feature_extractor_weights_path is None:
-            with redirect_stdout(sys.stderr), warnings.catch_warnings():
-                warnings.filterwarnings(
-                    "ignore", message="'torch.load' received a zip file that looks like a TorchScript archive"
-                )
-                warnings.filterwarnings("ignore", category=DeprecationWarning)
-                warnings.filterwarnings("ignore", category=FutureWarning, message=r"`torch\.jit\.load` is deprecated")                
+            with redirect_stdout(sys.stderr):
                 for attempt in range(10):
                     try:
-                        model_jit = load_state_dict_from_url(
+                        model_jit = torch_jit_load_from_url(
                             MODEL_URLS[name],
                             map_location="cpu",
                             progress=verbose,
@@ -487,10 +481,7 @@ class FeatureExtractorCLIP(FeatureExtractorBase):
                             vprint(verbose, "Download failed, retrying in 1 second")
                             time.sleep(1)
         else:
-            with warnings.catch_warnings():
-                warnings.filterwarnings("ignore", category=DeprecationWarning)
-                warnings.filterwarnings("ignore", category=FutureWarning, message=r"`torch\.jit\.load` is deprecated")                
-                model_jit = torch.jit.load(feature_extractor_weights_path, map_location="cpu")
+            model_jit = torch_jit_load(feature_extractor_weights_path, map_location="cpu")
 
         self.model = build_model(model_jit.state_dict(), self.feature_extractor_internal_dtype)
         self.resolution = self.model.visual.input_resolution

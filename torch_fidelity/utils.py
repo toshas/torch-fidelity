@@ -30,7 +30,7 @@ from torch_fidelity.registry import (
     INTERPOLATION_REGISTRY,
     NOISE_SOURCE_REGISTRY,
 )
-from torch_fidelity.utils_torch import torch_maybe_compile, torch_atomic_save
+from torch_fidelity.utils_torch import torch_maybe_compile, torch_atomic_save, torch_jit_load
 
 DEFAULT_FEATURE_EXTRACTOR = {
     "isc": "inception-v3-compat",
@@ -285,10 +285,7 @@ def prepare_input_from_descriptor(input_desc, **kwargs):
                 input_desc["input_model_num_classes"],
             )
         elif os.path.isfile(input) and input.endswith(".pth"):
-            with warnings.catch_warnings():
-                warnings.filterwarnings("ignore", category=DeprecationWarning)
-                warnings.filterwarnings("ignore", category=FutureWarning, message=r"`torch\.jit\.load` is deprecated")                
-                input = torch.jit.load(input, map_location="cpu")
+            input = torch_jit_load(input, map_location="cpu")
             input = GenerativeModelModuleWrapper(
                 input,
                 input_desc["input_model_z_size"],
