@@ -8,6 +8,7 @@ import tqdm
 from torch.utils import tensorboard
 
 import torch_fidelity
+from torch_fidelity.utils_torch import torch_jit_save, torch_jit_trace
 
 
 class Generator(torch.nn.Module):
@@ -208,7 +209,7 @@ def train(args):
             last_best_metric = metrics[leading_metric]
 
             dummy_input = torch.zeros(1, args.z_size, device=device)
-            torch.jit.save(torch.jit.trace(G, (dummy_input,)), os.path.join(args.dir_logs, "generator.pth"))
+            torch_jit_save(torch_jit_trace(G, (dummy_input,)), os.path.join(args.dir_logs, "generator.pth"))
             torch.onnx.export(
                 G,
                 dummy_input,

@@ -1,3 +1,4 @@
+import importlib
 import os
 import re
 import tempfile
@@ -12,16 +13,31 @@ from torch_fidelity.helpers import vprint
 HASH_REGEX = re.compile(r"-([a-f0-9]*)\.")
 
 
-def torch_jit_load(f, map_location="cpu"):
-    # torch 2.16 removed `torch.jit.load` from the public API (and `torch.load` no longer dispatches TorchScript
-    # archives to it), while keeping the implementation; resolve the entry point at call time.
-    fn_load = getattr(torch.jit, "load", None)
-    if fn_load is None:
-        from torch.jit._serialization import load as fn_load
+def _torch_jit_call(name, *args, **kwargs):
+    # torch 2.16 removed `torch.jit.load`, `torch.jit.save` and `torch.jit.trace` from the public API (and `torch.load`
+    # no longer dispatches TorchScript archives to `torch.jit.load`), while keeping the implementations; resolve the
+    # entry point at call time to stay compatible with both.
+    fn = getattr(torch.jit, name, None)
+    if fn is None:
+        module = "torch.jit._trace" if name == "trace" else "torch.jit._serialization"
+        fn = getattr(importlib.import_module(module), name)
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=DeprecationWarning)
-        warnings.filterwarnings("ignore", category=FutureWarning, message=r"`torch\.jit\.load` is")
-        return fn_load(f, map_location=map_location)
+        # a single call may also warn about the internals it delegates to, e.g. `torch.jit.trace_method`
+        warnings.filterwarnings("ignore", category=FutureWarning, message=r"`torch\.jit\.\w+` is")
+        return fn(*args, **kwargs)
+
+
+def torch_jit_load(f, map_location="cpu"):
+    return _torch_jit_call("load", f, map_location=map_location)
+
+
+def torch_jit_save(module, f):
+    return _torch_jit_call("save", module, f)
+
+
+def torch_jit_trace(func, example_inputs):
+    return _torch_jit_call("trace", func, example_inputs)
 
 
 def torch_jit_load_from_url(url, file_name, map_location="cpu", progress=True, check_hash=False):
