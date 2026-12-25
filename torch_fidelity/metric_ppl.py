@@ -1,3 +1,5 @@
+import inspect
+
 import numpy as np
 import torch
 from tqdm import tqdm
@@ -15,6 +17,10 @@ from torch_fidelity.utils import (
 KEY_METRIC_PPL_RAW = "perceptual_path_length_raw"
 KEY_METRIC_PPL_MEAN = "perceptual_path_length_mean"
 KEY_METRIC_PPL_STD = "perceptual_path_length_std"
+
+
+# numpy 1.22 renamed the "interpolation" argument of np.percentile to "method"; numpy 2.0 removed the old name
+PERCENTILE_METHOD_KWARG = "method" if "method" in inspect.signature(np.percentile).parameters else "interpolation"
 
 
 def calculate_ppl(input_id, **kwargs):
@@ -122,10 +128,10 @@ def calculate_ppl(input_id, **kwargs):
 
     cond, lo, hi = None, None, None
     if discard_percentile_lower is not None:
-        lo = np.percentile(distances, discard_percentile_lower, interpolation="lower")
+        lo = np.percentile(distances, discard_percentile_lower, **{PERCENTILE_METHOD_KWARG: "lower"})
         cond = lo <= distances
     if discard_percentile_higher is not None:
-        hi = np.percentile(distances, discard_percentile_higher, interpolation="higher")
+        hi = np.percentile(distances, discard_percentile_higher, **{PERCENTILE_METHOD_KWARG: "higher"})
         cond = np.logical_and(cond, distances <= hi)
     if cond is not None:
         distances = np.extract(cond, distances)
