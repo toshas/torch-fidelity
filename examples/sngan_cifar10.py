@@ -1,4 +1,5 @@
 import argparse
+import inspect
 import os
 
 import PIL
@@ -78,6 +79,33 @@ def hinge_loss_gen(fake):
     assert fake.dim() == 2 and fake.shape[1] == 1
     loss = -fake.mean()
     return loss
+
+
+def export_onnx(module, dummy_input, path):
+    # torch 2.9 made the torch.export-based ONNX exporter the default. It takes "dynamic_shapes" instead of
+    # "dynamic_axes", chooses its own opset, requires the "onnxscript" package, and writes the weights to a sibling
+    # .onnx.data file unless external_data=False. torch-fidelity is given just the .onnx path, so keep it one file.
+    dynamo = inspect.signature(torch.onnx.export).parameters.get("dynamo")
+    if dynamo is not None and dynamo.default is True:
+        torch.onnx.export(
+            module,
+            dummy_input,
+            path,
+            input_names=["z"],
+            output_names=["rgb"],
+            dynamic_shapes={"z": {0: "batch"}},
+            external_data=False,
+        )
+    else:
+        torch.onnx.export(
+            module,
+            dummy_input,
+            path,
+            opset_version=11,
+            input_names=["z"],
+            output_names=["rgb"],
+            dynamic_axes={"z": {0: "batch"}, "rgb": {0: "batch"}},
+        )
 
 
 def train(args):
@@ -210,15 +238,7 @@ def train(args):
 
             dummy_input = torch.zeros(1, args.z_size, device=device)
             torch_jit_save(torch_jit_trace(G, (dummy_input,)), os.path.join(args.dir_logs, "generator.pth"))
-            torch.onnx.export(
-                G,
-                dummy_input,
-                os.path.join(args.dir_logs, "generator.onnx"),
-                opset_version=11,
-                input_names=["z"],
-                output_names=["rgb"],
-                dynamic_axes={"z": {0: "batch"}, "rgb": {0: "batch"}},
-            )
+            export_onnx(G, dummy_input, os.path.join(args.dir_logs, "generator.onnx"))
 
         # resume training
         if next_step <= args.num_total_steps:
